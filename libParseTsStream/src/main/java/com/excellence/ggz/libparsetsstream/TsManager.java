@@ -4,6 +4,7 @@ import static com.excellence.ggz.libparsetsstream.Section.ProgramAssociationSect
 import static com.excellence.ggz.libparsetsstream.Section.ServiceDescriptionSectionManager.SDT_PID;
 import static java.lang.Integer.toHexString;
 
+import com.excellence.ggz.libparsetsstream.Interface.ParesTsStream;
 import com.excellence.ggz.libparsetsstream.Logger.LoggerManager;
 import com.excellence.ggz.libparsetsstream.Packet.PacketManager;
 import com.excellence.ggz.libparsetsstream.Section.AbstractSectionManager;
@@ -16,6 +17,7 @@ import com.excellence.ggz.libparsetsstream.Section.entity.ProgramMapSection;
 import com.excellence.ggz.libparsetsstream.Section.entity.Section;
 import com.excellence.ggz.libparsetsstream.Section.entity.Service;
 import com.excellence.ggz.libparsetsstream.Section.entity.ServiceDescriptionSection;
+import com.google.gson.Gson;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,12 +26,10 @@ import java.util.List;
  * @author ggz
  * @date 2021/3/30
  */
-public class TsManager {
-
+public class TsManager implements ParesTsStream {
     private static volatile TsManager sInstance = null;
 
-    private int mPacketLength;
-    private int mPacketStartPosition;
+    private int mPacketLength = -1;
     private ProgramAssociationSection mPat;
     private ServiceDescriptionSection mSdt;
     private final List<ProgramMapSection> mPmtList = new ArrayList<>();
@@ -108,10 +108,26 @@ public class TsManager {
         });
     }
 
-    public void parseTsFile(String filePath) {
+    private void formatProgramList() {
+        if (mPat != null && mSdt != null) {
+            mProgramList = mPat.getProgramList();
+            List<Service> serviceList = mSdt.getServiceList();
+            for (Program program : mProgramList) {
+                int serviceId = program.getProgramNumber();
+                for (Service service : serviceList) {
+                    if (service.getServiceId() == serviceId) {
+                        String name = new String(service.getServiceDescriptor().getServiceName());
+                        program.setProgramName(name);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    private List<Program> parseTsFile(String filePath) {
         mPacketManager = new PacketManager(filePath);
         mPacketLength = mPacketManager.getPacketLength();
-        mPacketStartPosition = mPacketManager.getPacketStartPosition();
 
         mPasManager = ProgramAssociationSectionManager.getInstance();
         mSdsManager = ServiceDescriptionSectionManager.getInstance();
@@ -127,35 +143,21 @@ public class TsManager {
         mPacketManager.addFilterPid(PAT_PID);
         mPacketManager.addFilterPid(SDT_PID);
         mPacketManager.filterPacketByPid();
-    }
 
-    public int getPacketLength() {
-        return mPacketLength;
-    }
+        formatProgramList();
 
-    public int getPacketStartPosition() {
-        return mPacketStartPosition;
-    }
-
-    public List<Program> getProgramList() {
-        if (mPat != null && mSdt != null) {
-            mProgramList = mPat.getProgramList();
-            List<Service> serviceList = mSdt.getServiceList();
-            for (Program program : mProgramList) {
-                int serviceId = program.getProgramNumber();
-                for (Service service : serviceList) {
-                    if (service.getServiceId() == serviceId) {
-                        String name = new String(service.getServiceDescriptor().getServiceName());
-                        program.setProgramName(name);
-                        break;
-                    }
-                }
-            }
-        }
         return mProgramList;
     }
 
-    public List<ProgramMapSection> getPmtList() {
-        return mPmtList;
+    @Override
+    public String parseTsStreamByFile(String filePath) {
+        List<Program> programList = parseTsFile(filePath);
+
+        Gson gson = new Gson();
+        String jsonStr = "";
+        if (!programList.isEmpty()) {
+            jsonStr = gson.toJson(programList);
+        }
+        return jsonStr;
     }
 }

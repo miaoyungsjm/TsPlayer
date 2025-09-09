@@ -17,7 +17,8 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.ParseTsPlayer">
 
-        <activity android:name=".data_source.DataSourceActivity">
+        <activity android:name=".data_source.DataSourceActivity"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
