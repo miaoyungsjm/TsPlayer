@@ -108,7 +108,7 @@ public abstract class AbstractSectionManager {
 
             if (section != null) {
                 mLogger.debug(AbstractSectionManager.class.getName(),
-                        section.toString());
+                        "[assembleSection] todo:\n" + section.toString());
                 if (section.getRemainLength() == 0) {
                     parseSection(section);
                 }

@@ -16,6 +16,7 @@ import java.util.Observer;
  * @date 2021/3/22
  */
 public class ServiceDescriptionSectionManager extends AbstractSectionManager implements Observer {
+    private static final String TAG = ServiceDescriptionSectionManager.class.getName();
     public static final int SDT_PID = 0x0011;
     public static final int SDT_TABLE_ID = 0x42;
     private static final int SDS_SECTION_HEADER = 8;
@@ -39,8 +40,7 @@ public class ServiceDescriptionSectionManager extends AbstractSectionManager imp
 
     @Override
     public void parseSection(Section section) {
-        mLogger.debug(ServiceDescriptionSectionManager.class.getName(),
-                "[SDS] parse Section");
+        mLogger.debug(TAG, "[SDS] parse Section");
 
         int pid = section.getPid();
         int tableId = section.getTableId();
@@ -76,12 +76,10 @@ public class ServiceDescriptionSectionManager extends AbstractSectionManager imp
     @Override
     public void update(Observable o, Object arg) {
         Packet packet = (Packet) arg;
-        mLogger.debug(ServiceDescriptionSectionManager.class.getName(),
-                "[SDS] get packet pid: 0x" + toHexString(packet.getPid()));
+        mLogger.debug(TAG, "[SDS] get packet pid: 0x" + toHexString(packet.getPid()));
 
         if (packet.getPid() == SDT_PID) {
-            mLogger.debug(ServiceDescriptionSectionManager.class.getName(),
-                    "[SDS] assembleSection");
+            mLogger.debug(TAG, "[SDS] assembleSection");
             assembleSection(SDT_TABLE_ID, packet);
         }
     }

@@ -16,6 +16,7 @@ import java.util.Observable;
  * @date 2021/3/8
  */
 public class PacketManager extends Observable {
+    private static final String TAG = PacketManager.class.getName();
     private static final int PACKET_HEADER_SYNC_BYTE = 0x47;
     private static final int MATCH_TIMES = 10;
     private static final int BUFF_SIZE = 204 * 11;
@@ -24,7 +25,7 @@ public class PacketManager extends Observable {
     public static final int PACKET_LENGTH_204 = 204;
 
     private final LoggerManager mLogger;
-    private final String mInputFilePath;
+    private String mInputFilePath;
     private int mPacketStartPosition = -1;
     private int mPacketLength = -1;
     private List<Integer> mFilterPidList = new ArrayList<>();
@@ -34,11 +35,10 @@ public class PacketManager extends Observable {
         mInputFilePath = inputFilePath;
     }
 
-    private void matchPacketLength() {
-        long startTime = System.currentTimeMillis();
-
+    public int matchPacketLength(String filePath) {
         mPacketStartPosition = -1;
         mPacketLength = -1;
+        mInputFilePath = filePath;
 
         try {
             FileInputStream fis = new FileInputStream(mInputFilePath);
@@ -74,16 +74,13 @@ public class PacketManager extends Observable {
                 }
             }
             bis.close();
-            mLogger.debug(PacketManager.class.getName(),
-                    "[matchPacketLength] read size: " + fileIndex);
         } catch (IOException e) {
             e.printStackTrace();
         }
 
-        long endTime = System.currentTimeMillis();
-        long elapsedTime = endTime - startTime;
-        mLogger.debug(PacketManager.class.getName(),
-                "[matchPacketLength] elapsed time: " + elapsedTime);
+        mLogger.debug(TAG, "[matchPacketLength] packetStartPosition: " + mPacketStartPosition + "\n" +
+                "[matchPacketLength] packetLength: " + mPacketLength + "\n");
+        return mPacketLength;
     }
 
     private boolean matchMethod(int fileIndex, int matchPacketLen, HashMap<Integer, MatchPosition> hashMap) {
@@ -101,11 +98,6 @@ public class PacketManager extends Observable {
             if (accumulator == MATCH_TIMES) {
                 mPacketStartPosition = startPosition;
                 mPacketLength = matchPacketLen;
-                StringBuilder builder = new StringBuilder();
-                builder.append("[matchMethod] ").append(matchPacketLen).append(" accumulator: ").append(accumulator).append("\n")
-                        .append("[matchMethod] ").append(matchPacketLen).append(" packetStartPosition: ").append(mPacketStartPosition).append("\n")
-                        .append("[matchMethod] ").append(matchPacketLen).append(" packetLength: ").append(mPacketLength).append("\n");
-                mLogger.debug(PacketManager.class.getName(), builder.toString());
                 return true;
             }
             // 判断所在区间是否相邻
@@ -123,8 +115,7 @@ public class PacketManager extends Observable {
             matchPos = new MatchPosition(fileIndex, curIntervalPosition, 1);
         }
         hashMap.put(curRelativePosition, matchPos);
-//        mLogger.debug(PacketManager.class.getName(),
-//                "[matchMethod] " + matchPacketLen + " fileIndex: " + fileIndex +
+//        mLogger.debug(TAG, "[matchMethod] " + matchPacketLen + " fileIndex: " + fileIndex +
 //                        ", relativePosition: " + curRelativePosition +
 //                        ", startPosition: " + matchPos.getStartPosition() +
 //                        ", intervalPosition: " + matchPos.getIntervalPosition() +
@@ -132,32 +123,27 @@ public class PacketManager extends Observable {
         return false;
     }
 
-    public int getPacketLength() {
-        if (mPacketLength == -1) {
-            matchPacketLength();
+    public void filterPacket(String filePath, List<Integer> filterList) {
+        mFilterPidList = new ArrayList<>();
+        mFilterPidList.addAll(filterList);
+
+        if (mPacketLength == -1 || mPacketStartPosition == -1) {
+            matchPacketLength(filePath);
         }
-        return mPacketLength;
-    }
 
-    public int getPacketStartPosition() {
-        if (mPacketStartPosition == -1) {
-            matchPacketLength();
-        }
-        return mPacketStartPosition;
-    }
-
-    public void filterPacketByPid() {
-        long startTime = System.currentTimeMillis();
-
-        int packetLength = getPacketLength();
-        int packetStartPosition = getPacketStartPosition();
         try {
+            int packetLength = mPacketLength;
+            int packetStartPosition = mPacketStartPosition;
+            if (packetLength == -1 || packetStartPosition == -1) {
+                mLogger.error(TAG, "[filterPacketByPid] packetLength packetStartPosition IllegalArgument");
+                return;
+            }
+
             FileInputStream fis = new FileInputStream(mInputFilePath);
             BufferedInputStream bis = new BufferedInputStream(fis);
             long pos = bis.skip(packetStartPosition);
             if (pos != packetStartPosition) {
-                mLogger.debug(PacketManager.class.getName(),
-                        "[filterPacketByPid] failed to skip packetStartPosition: " + packetStartPosition);
+                mLogger.error(TAG, "[filterPacketByPid] failed to skip packetStartPosition: " + packetStartPosition);
                 return;
             }
 
@@ -170,20 +156,19 @@ public class PacketManager extends Observable {
                     if (onePacket[0] == PACKET_HEADER_SYNC_BYTE) {
                         Packet packet = Packet.newInstance(onePacket);
                         if (packet.getTransportErrorIndicator() == 1) {
-                            mLogger.debug(PacketManager.class.getName(),
-                                    "[filterPacketByPid] error: transport_error_indicator == 1");
+                            mLogger.debug(TAG, "[filterPacketByPid] error: transport_error_indicator == 1");
                             continue;
                         }
 
                         for (int j = 0; j < mFilterPidList.size(); j++) {
                             if (packet.getPid() == mFilterPidList.get(j)) {
-                                // observable - observer
-                                postNewPacket(packet);
+                                mLogger.debug(TAG, "[filterPacketByPid] Publisher submit\n" + packet.toString());
+                                setChanged();
+                                notifyObservers(packet);
                             }
                         }
                     } else {
-                        mLogger.debug(PacketManager.class.getName(),
-                                "[filterPacketByPid] error: stream is unstable, need to get new start position");
+                        mLogger.debug(TAG, "[filterPacketByPid] error: stream is unstable, need to get new start position");
                     }
                 }
             }
@@ -191,18 +176,6 @@ public class PacketManager extends Observable {
         } catch (IOException e) {
             e.printStackTrace();
         }
-
-        long endTime = System.currentTimeMillis();
-        long elapsedTime = endTime - startTime;
-        mLogger.debug(PacketManager.class.getName(),
-                "[filterPacketByPid] elapsed time: " + elapsedTime);
-    }
-
-    private void postNewPacket(Packet packet) {
-        mLogger.debug(PacketManager.class.getName(), "[PacketManager] post packet");
-        mLogger.debug(PacketManager.class.getName(), packet.toString());
-        setChanged();
-        notifyObservers(packet);
     }
 
     public void addFilterPid(int pid) {
@@ -218,5 +191,13 @@ public class PacketManager extends Observable {
                 it.remove();
             }
         }
+    }
+
+    public int getPacketStartPosition() {
+        return mPacketStartPosition;
+    }
+
+    public int getPacketLength() {
+        return mPacketLength;
     }
 }

@@ -16,6 +16,7 @@ import java.util.Observer;
  * @date 2021/3/22
  */
 public class ProgramAssociationSectionManager extends AbstractSectionManager implements Observer {
+    private static final String TAG = ProgramAssociationSectionManager.class.getName();
     public static final int PAT_PID = 0x0000;
     public static final int PAT_TABLE_ID = 0x00;
     private static final int PAS_SECTION_HEADER = 5;
@@ -39,8 +40,7 @@ public class ProgramAssociationSectionManager extends AbstractSectionManager imp
 
     @Override
     public void parseSection(Section section) {
-        mLogger.debug(ProgramAssociationSectionManager.class.getName(),
-                "[PAS] parse Section");
+        mLogger.debug(TAG, "[PAS] parse Section");
 
         int pid = section.getPid();
         int tableId = section.getTableId();
@@ -74,12 +74,10 @@ public class ProgramAssociationSectionManager extends AbstractSectionManager imp
     @Override
     public void update(Observable o, Object arg) {
         Packet packet = (Packet) arg;
-        mLogger.debug(ProgramAssociationSectionManager.class.getName(),
-                "[PAS] get packet pid: 0x" + toHexString(packet.getPid()));
+        mLogger.debug(TAG, "[PAS] get packet pid: 0x" + toHexString(packet.getPid()));
 
         if (packet.getPid() == PAT_PID) {
-            mLogger.debug(ProgramAssociationSectionManager.class.getName(),
-                    "[PAS] assembleSection");
+            mLogger.debug(TAG, "[PAS] assembleSection");
             assembleSection(PAT_TABLE_ID, packet);
         }
     }

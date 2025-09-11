@@ -28,7 +28,7 @@ import java.util.List;
  */
 public class TsManager implements ParesTsStream {
     private static volatile TsManager sInstance = null;
-
+    private static final String TAG = TsManager.class.getName();
     private int mPacketLength = -1;
     private ProgramAssociationSection mPat;
     private ServiceDescriptionSection mSdt;
@@ -61,19 +61,18 @@ public class TsManager implements ParesTsStream {
             @Override
             public void onFinish(Section section) {
                 mPat = (ProgramAssociationSection) section;
-                mLogger.debug(TsManager.class.getName(), mPat.toString());
-                mLogger.debug(TsManager.class.getName(), "[PAS] stop filter");
+                mLogger.debug(TAG, "[PAS] onFinish\n" + mPat.toString());
                 mPacketManager.removeFilterPid(PAT_PID);
                 mPacketManager.deleteObserver(mPasManager);
 
                 mPmtList.clear();
-                List<Program> programList = mPat.getProgramList();
-                for (Program program : programList) {
+                for (Program program : mPat.getProgramList()) {
                     int programNumber = program.getProgramNumber();
                     int pmtPid = program.getProgramMapPid();
                     if (programNumber > 0) {
                         mPacketManager.addFilterPid(pmtPid);
                         mPmsManager.addFilterPid(pmtPid);
+                        mLogger.debug(TAG, "[PAS] onFinish add filter pid: 0x" + toHexString(pmtPid));
                     }
                 }
             }
@@ -83,8 +82,7 @@ public class TsManager implements ParesTsStream {
             @Override
             public void onFinish(Section section) {
                 mSdt = (ServiceDescriptionSection) section;
-                mLogger.debug(TsManager.class.getName(), mSdt.toString());
-                mLogger.debug(TsManager.class.getName(), "[SDS] stop filter");
+                mLogger.debug(TAG, "[SDS] onFinish\n" + mSdt.toString());
                 mPacketManager.removeFilterPid(SDT_PID);
                 mPacketManager.deleteObserver(mSdsManager);
             }
@@ -94,11 +92,11 @@ public class TsManager implements ParesTsStream {
             @Override
             public void onFinish(Section section) {
                 ProgramMapSection programMapSection = (ProgramMapSection) section;
-                mLogger.debug(TsManager.class.getName(), programMapSection.toString());
+                mLogger.debug(TAG, programMapSection.toString());
                 mPmtList.add(programMapSection);
 
                 int pmtPid = programMapSection.getPid();
-                mLogger.debug(TsManager.class.getName(), "[PMS] stop filter pid: 0x" + toHexString(pmtPid));
+                mLogger.debug(TAG, "[PMS] onFinish pid: 0x" + toHexString(pmtPid));
                 mPacketManager.removeFilterPid(pmtPid);
                 mPmsManager.removeFilterPid(pmtPid);
                 if (mPmsManager.getFilterPidList().size() == 0) {
@@ -127,11 +125,11 @@ public class TsManager implements ParesTsStream {
 
     private List<Program> parseTsFile(String filePath) {
         mPacketManager = new PacketManager(filePath);
-        mPacketLength = mPacketManager.getPacketLength();
-
         mPasManager = ProgramAssociationSectionManager.getInstance();
         mSdsManager = ServiceDescriptionSectionManager.getInstance();
         mPmsManager = ProgramMapSectionManager.getInstance();
+
+        // pas、sds、pms 数据处理完后的工作
         initCallBack();
 
         // add Observer
@@ -139,10 +137,15 @@ public class TsManager implements ParesTsStream {
         mPacketManager.addObserver(mSdsManager);
         mPacketManager.addObserver(mPmsManager);
 
-        // start filter
-        mPacketManager.addFilterPid(PAT_PID);
-        mPacketManager.addFilterPid(SDT_PID);
-        mPacketManager.filterPacketByPid();
+        // todo:耗时操作
+        mPacketLength = mPacketManager.getPacketLength();
+        if (mPacketLength == -1) {
+            mPacketLength = mPacketManager.matchPacketLength(filePath);
+        }
+        List<Integer> filterList = new ArrayList<>();
+        filterList.add(PAT_PID);
+        filterList.add(SDT_PID);
+        mPacketManager.filterPacket(filePath, filterList);
 
         formatProgramList();
 

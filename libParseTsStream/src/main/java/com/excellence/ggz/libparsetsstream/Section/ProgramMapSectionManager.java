@@ -20,6 +20,7 @@ import static java.lang.Integer.toHexString;
  * @date 2021/3/22
  */
 public class ProgramMapSectionManager extends AbstractSectionManager implements Observer {
+    private static final String TAG = ProgramMapSectionManager.class.getName();
     public static final int PMT_TABLE_ID = 0x02;
     private static final int PMS_SECTION_HEADER = 9;
     private static final int CRC_32 = 4;
@@ -44,8 +45,7 @@ public class ProgramMapSectionManager extends AbstractSectionManager implements 
 
     @Override
     public void parseSection(Section section) {
-        mLogger.debug(ProgramMapSectionManager.class.getName(),
-                "[PMS] parse Section");
+        mLogger.debug(TAG, "[PMS] parse Section");
 
         int pid = section.getPid();
         int tableId = section.getTableId();
@@ -106,13 +106,11 @@ public class ProgramMapSectionManager extends AbstractSectionManager implements 
     @Override
     public void update(Observable o, Object arg) {
         Packet packet = (Packet) arg;
-        mLogger.debug(ProgramMapSectionManager.class.getName(),
-                "[PMS] get packet pid: 0x" + toHexString(packet.getPid()));
+        mLogger.debug(TAG, "[PMS] get packet pid: 0x" + toHexString(packet.getPid()));
 
         for (int i = 0; i < mFilterPidList.size(); i++) {
             if (packet.getPid() == mFilterPidList.get(i)) {
-                mLogger.debug(ProgramMapSectionManager.class.getName(),
-                        "[PMS] assembleSection pid: 0x" + toHexString(packet.getPid()));
+                mLogger.debug(TAG, "[PMS] assembleSection pid: 0x" + toHexString(packet.getPid()));
                 assembleSection(PMT_TABLE_ID, packet);
             }
         }
